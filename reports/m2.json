@@ -32,7 +32,7 @@
       "snapshots": 1,
       "unreliable_intervals": [],
       "unreliable_messages": 0,
-      "wall_seconds": 0.105747
+      "wall_seconds": 0.157592
     },
     "dup": {
       "ask_levels": 200,
@@ -46,7 +46,7 @@
       "snapshots": 1,
       "unreliable_intervals": [],
       "unreliable_messages": 0,
-      "wall_seconds": 0.0961358
+      "wall_seconds": 0.16703
     },
     "gap": {
       "ask_levels": 200,
@@ -65,7 +65,7 @@
         ]
       ],
       "unreliable_messages": 200,
-      "wall_seconds": 0.109796
+      "wall_seconds": 0.134692
     },
     "swap": {
       "ask_levels": 200,
@@ -84,7 +84,7 @@
         ]
       ],
       "unreliable_messages": 301,
-      "wall_seconds": 0.101888
+      "wall_seconds": 0.170435
     }
   }
 }
