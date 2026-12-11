@@ -1,0 +1,4 @@
+data/raw/
+build/
+data/work/
+__pycache__/
