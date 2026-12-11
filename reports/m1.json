@@ -1,0 +1,23 @@
+{
+  "archive": "2025-10-01_BTCUSDT_ob200.data.zip",
+  "boundaries_compared": 7001,
+  "checks": {
+    "dense_all_boundaries_equal": true,
+    "messages_replayed": true,
+    "sparse_all_boundaries_equal": true
+  },
+  "cpp": {
+    "ask_levels": 200,
+    "bid_levels": 200,
+    "final_checksum": "13509096650967928473",
+    "messages": 200000,
+    "snapshots": 1,
+    "wall_seconds": 17.8936
+  },
+  "dense_messages": 5000,
+  "first_dense_diff": null,
+  "first_sparse_diff": null,
+  "passed": true,
+  "sparse_every": 100,
+  "sparse_messages": 200000
+}

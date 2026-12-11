@@ -1,0 +1,16 @@
+# Raw archives are never edited. One block per file; verify with: shasum -a 256 <file>
+file: 2025-10-01_BTCUSDT_ob200.data.zip
+split: development (day 1 of 1-14)
+utc_date: 2025-10-01
+url: https://quote-saver.bycsi.com/orderbook/linear/BTCUSDT/2025-10-01_BTCUSDT_ob200.data.zip
+sha256: e39a61154cfbd063bcc0fb93a4e29b66ff357c2ef67b85b38256a393b16be6a3
+bytes: 169110931
+http_last_modified: Thu, 02 Oct 2025 00:01:44 GMT
+http_etag: de0b1a415d5f03e5df8bbb15ac69f3d8
+downloaded_utc: 2026-12-11
+uncompressed_bytes: 1039942543
+events: 863257
+snapshots: 2
+first_ts_ms: 1759276800043
+last_ts_ms: 1759363200043
+invalid_intervals: not yet assessed (M2)
