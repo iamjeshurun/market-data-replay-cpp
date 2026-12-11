@@ -19,3 +19,13 @@ add_executable(book_test tests/book_test.cpp)
 target_link_libraries(book_test PRIVATE book GTest::gtest_main)
 include(GoogleTest)
 gtest_discover_tests(book_test)
+
+add_executable(fixtures_property tests/fixtures_property.cpp)
+target_link_libraries(fixtures_property PRIVATE book)
+
+set(BENCHMARK_ENABLE_TESTING OFF CACHE BOOL "" FORCE)
+set(BENCHMARK_ENABLE_GTEST_TESTS OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(benchmark URL https://github.com/google/benchmark/archive/refs/tags/v1.9.1.tar.gz)
+FetchContent_MakeAvailable(benchmark)
+add_executable(bench bench/bench_books.cpp)
+target_link_libraries(bench PRIVATE book benchmark::benchmark)

@@ -93,3 +93,55 @@ TEST(Checkpoint, RestoreVerifiesChecksumAndResumes) {
     EXPECT_EQ(b.checksum(), good.checksum);
     EXPECT_EQ(b.apply(delta(12, 97, 1)), Status::Ok) << "resumes right after the checkpoint";
 }
+
+// ---- M4: the flat-array book must equal the map book --------------------------------------------
+
+namespace {
+constexpr int64_t T = ArraySide<true>::kTick;
+Msg msnap(int64_t u, std::vector<Level> b, std::vector<Level> a) { return {Msg::Type::Snapshot, u, u, 0, 0, std::move(b), std::move(a)}; }
+Msg mdelta(int64_t u, std::vector<Level> b, std::vector<Level> a) { return {Msg::Type::Delta, u, u, 0, 0, std::move(b), std::move(a)}; }
+}  // namespace
+
+TEST(ArrayBook, MatchesMapBookOnRandomizedStreams) {
+    for (unsigned seed = 1; seed <= 50; ++seed) {
+        std::srand(seed);
+        Book m; ArrayBook a;
+        int64_t mid = 1'140'000 * T;
+        std::vector<Level> b0, a0;
+        for (int i = 1; i <= 50; ++i) { b0.push_back({mid - i * T, i}); a0.push_back({mid + i * T, i}); }
+        auto s = msnap(1, b0, a0);
+        m.apply(s); a.apply(s);
+        for (int64_t u = 2; u < 2000; ++u) {
+            std::vector<Level> bb, aa;
+            for (int k = 0; k < 4; ++k) {
+                int64_t off = (std::rand() % 120) * T;
+                int64_t q = std::rand() % 3 == 0 ? 0 : (std::rand() % 1000 + 1);
+                (std::rand() % 2 ? bb : aa).push_back({std::rand() % 2 ? mid - off : mid + off, q});
+            }
+            auto d = mdelta(u, bb, aa);
+            ASSERT_EQ(m.apply(d), a.apply(d));
+            ASSERT_EQ(m.best_bid().price, a.best_bid().price) << "seed " << seed << " u " << u;
+            ASSERT_EQ(m.best_ask().price, a.best_ask().price);
+        }
+        EXPECT_EQ(m.checksum(), a.checksum()) << "seed " << seed;
+        EXPECT_EQ(m.bid_levels(), a.bid_levels());
+    }
+}
+
+TEST(ArrayBook, RejectsOffTickAndOutOfWindowPrices) {
+    ArrayBook a;
+    a.apply(msnap(1, {{100'000 * T, 1}}, {}));
+    EXPECT_THROW(a.apply(mdelta(2, {{100'000 * T + 1, 1}}, {})), std::invalid_argument);
+    EXPECT_THROW(a.apply(mdelta(2, {{(100'000 + ArraySide<true>::kSlots) * T, 1}}, {})), std::out_of_range);
+}
+
+TEST(ArrayBook, CheckpointRoundTripMatchesMap) {
+    Book m; ArrayBook a;
+    auto s = msnap(1, {{100 * T, 5}, {99 * T, 1}}, {{101 * T, 2}});
+    m.apply(s); a.apply(s);
+    auto cm = m.snapshot(), ca = a.snapshot();
+    EXPECT_EQ(cm.checksum, ca.checksum);
+    ArrayBook r;
+    r.restore(cm);
+    EXPECT_EQ(r.checksum(), m.checksum());
+}

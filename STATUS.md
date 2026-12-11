@@ -36,3 +36,25 @@ Two findings shaped the protection:
 2. The first step after recovery compares against a stale previous best, so its window is flagged too.
 
 The errors are small here because the fixture drops one message in a 3,000-message stretch; a longer or busier gap would differ. This is not a quantitative claim about live trading.
+
+## M4 · tree vs flat-array book: done (December 11, 2026)
+
+- **Structures:** `BasicBook<Side>` shares one sequencing state machine. `Book` uses std::map per side. `ArrayBook` uses one int64 slot per 0.1 tick over 2^18 ticks per side (26,214 USD of range), positioned at the first price seen; off-tick or out-of-window prices throw.
+- **Property check** (tests/fixtures_property.cpp): both books give identical statuses, states and checksums at every message of the clean, gap, swap and duplicate fixtures and the 200k prefix, 212,002 messages in total. GoogleTest: 10/10, including 50 randomized streams and a checkpoint round trip across structures.
+
+`make m4` → reports/bench.md. 200,000 real messages, 10 runs with alternating order, Docker container pinned to one CPU. VM load was 1.3 at the end, after I stopped my k3s cluster.
+
+| book | delta apply p50 ns (mean ± sd) | p99 ns | snapshot message | checkpoint snapshot+restore | memory |
+|---|---|---|---|---|---|
+| map | 1300 ± 16 | 26162 ± 1687 | 90 µs | 53 µs | 19 KiB |
+| array | 183 ± 20 | 12558 ± 8725 | 80 µs | 177 µs | 4096 KiB |
+
+Google Benchmark throughput (mean of 5): map 0.22 M msg/s, array 6.11 M msg/s.
+
+Reading:
+- The array is about 7× faster per delta at p50 and about 2× at p99, at about 200× the memory.
+- Checkpoint recovery is slower for the array (177 vs 53 µs), because restore clears and rebuilds 2 × 2 MiB of slots.
+- The array's p99 varies a lot across runs (sd 8.7 µs).
+- Where it breaks: a price range wider than the window, or a finer tick, needs proportionally more memory. The crossover point has not been measured yet.
+
+These are Docker Desktop for Mac numbers with steady_clock overhead included, not bare-metal Linux with isolated cores.
