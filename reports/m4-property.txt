@@ -1,0 +1,6 @@
+data/work/fixtures/clean.jsonl: 3000 messages identical
+data/work/fixtures/gap.jsonl: 3000 messages identical
+data/work/fixtures/swap.jsonl: 3001 messages identical
+data/work/fixtures/dup.jsonl: 3001 messages identical
+data/work/prefix.jsonl: 200000 messages identical
+total 212002
