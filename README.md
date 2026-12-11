@@ -1,7 +1,35 @@
 # market-data-replay-cpp
 
-Rebuilds a Bybit BTCUSDT order book from the raw snapshot/delta archive and checks it against an independent Python fold (SPEC.md). Raw archives are pinned by sha256 in `data/MANIFEST` and are not committed; download the URL listed there into `data/raw/`.
+A C++20 engine that rebuilds a Bybit BTCUSDT order book from the exchange's raw snapshot/delta archive, detects gaps and reordering, and refuses to publish anything from a book it can no longer trust. Prices and sizes are exact 10⁻⁸ fixed-point values, and every result is checked against a separately written Python reference.
+
+## The decision
+
+**A book that has missed a message is marked unreliable, and downstream features refuse it until it recovers from a snapshot or a checkpoint whose checksum verifies.** Order-flow imbalance (OFI) windows are held until the next message has been checked, because a missing message is only detectable once the one after it arrives.
+
+- **Rejected alternative:** a naive book that applies every message it receives.
+- **Why:** on the gap fixture the naive book published 2 wrong OFI values. The protected book flagged 21 windows and published 0 wrong values. Every window the naive book got wrong was among the flagged ones.
+- **Cost:** flagged windows produce no value; here, 21 of 301.
+
+## Results (December 11, 2026)
+
+- **Correctness against an independent reference (M1):** on the first 200,000 messages of 2025-10-01, the C++ and Python checksums were identical at all 7,001 compared boundaries (every one of the first 5,000 messages, then every 100th).
+- **Gaps and reordering (M2):** across three fixtures (a dropped message, a swapped pair, a duplicate), the book was unreliable exactly over the affected range, recovered at the next snapshot, and ended with the same checksum as a clean replay. The duplicate was ignored without marking the book unreliable.
+- **Downstream effect (M3):** see the decision above, and [reports/ofi_gap.md](reports/ofi_gap.md).
+- GoogleTest: 7 of 7 pass. CI builds and runs the unit tests on Linux.
+
+These are fixture results on one archive day. They are not a claim about live trading. Full log of what was verified, and how: [STATUS.md](STATUS.md). Milestones: [SPEC.md](SPEC.md).
+
+## Run it
+
+Needs Docker and Python 3. The raw archive (169 MB) is not committed. Download it from the URL in [data/MANIFEST](data/MANIFEST) into `data/raw/` and check its SHA-256 against the manifest.
 
 ```bash
-make m1   # Docker (gcc 14, CMake, GoogleTest) build + tests, C++ replay vs Python reference
+make m1   # build and test in Docker (gcc 14, CMake, GoogleTest), C++ replay vs Python reference
+make m2   # gap, swap and duplicate fixtures
+make m3   # OFI on the gap fixture, protected vs naive -> reports/ofi_gap.md
 ```
+
+## Not done yet
+
+- **M4:** the flat-array book and the benchmark against the `std::map` book (p50/p99 per message, memory, checkpoint recovery) have not been built or run.
+- M1 covers a 200,000-message prefix, not the full day.
