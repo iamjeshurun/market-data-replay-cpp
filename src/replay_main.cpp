@@ -44,6 +44,7 @@ int main(int argc, char** argv) {
     __int128 win_ofi = 0;
     bool win_flag = false;
     replay::Level pb{0, 0}, pa{0, 0};
+    bool prev_unreliable = false;
     auto flush = [&]() {
         if (ofi && win >= 0) ofi << win << ',' << static_cast<long long>(win_ofi) << ',' << (win_flag ? 1 : 0) << ',' << win_msgs << '\n';
     };
@@ -64,7 +65,13 @@ int main(int argc, char** argv) {
         if (n % every == 0) out << n << ' ' << last << '\n';
         if (ofi) {
             long long w = m.exchange_ts / window_ms * window_ms;
-            if (w != win) { flush(); win = w; win_ofi = 0; win_msgs = 0; win_flag = false; }
+            if (w != win) {
+                // A missing message is only detectable when the next one arrives, and it may belong
+                // to the previous window, so that window is held until this message has been checked.
+                if (st == replay::Status::Gap) win_flag = true;
+                flush();
+                win = w; win_ofi = 0; win_msgs = 0; win_flag = false;
+            }
             auto b = book.best_bid(), a = book.best_ask();
             if (pb.price != 0 && pa.price != 0) {
                 __int128 e = 0;
@@ -76,7 +83,10 @@ int main(int argc, char** argv) {
             }
             pb = b; pa = a;
             ++win_msgs;
-            win_flag = win_flag || unreliable;
+            // The step out of an unreliable stretch compares against a stale previous best, so its
+            // contribution is unknowable too: flag that window as well.
+            win_flag = win_flag || unreliable || prev_unreliable;
+            prev_unreliable = unreliable;
         }
         ++n;
     }

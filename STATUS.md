@@ -24,3 +24,15 @@ Not yet: the full day (the prefix holds only the first of the day's 2 snapshots)
 - **Duplicate:** 1 out-of-order message ignored, never unreliable, checksum equal to clean.
 
 CI (.github/workflows/ci.yml) builds and runs the unit tests on Linux. The archive-based checks run locally.
+
+## M3 · downstream effect: done (December 11, 2026)
+
+`make m3` writes reports/ofi_gap.md. It computes top-of-book order-flow imbalance per 1 s of exchange time on the gap fixture (message 1000 dropped, snapshot after 1200), using a protected book and a naive book that applies everything, and compares both with the clean replay.
+- **Naive:** publishes all 301 windows. 2 are wrong (max error 0.015 BTC, total 0.030 BTC).
+- **Protected:** flags 21 windows and publishes **0** wrong values. Every window the naive book got wrong is among the flagged ones.
+
+Two findings shaped the protection:
+1. A missing message is only detectable when the next one arrives, and it can belong to the previous window. An earlier version published that window, which was wrong. Each window is now held until the next message has been checked.
+2. The first step after recovery compares against a stale previous best, so its window is flagged too.
+
+The errors are small here because the fixture drops one message in a 3,000-message stretch; a longer or busier gap would differ. This is not a quantitative claim about live trading.
