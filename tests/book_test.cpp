@@ -39,3 +39,57 @@ TEST(Book, SnapshotResetsAndDeltasSetOrRemove) {
     c.apply(snap);
     EXPECT_EQ(b.checksum(), c.checksum()) << "a snapshot fully resets the book";
 }
+
+namespace {
+Msg snap(int64_t u) { return {Msg::Type::Snapshot, u, u, 0, 0, {{100, 5}, {99, 1}}, {{101, 2}}}; }
+Msg delta(int64_t u, int64_t price, int64_t size) { return {Msg::Type::Delta, u, u, 0, 0, {{price, size}}, {}}; }
+}  // namespace
+
+TEST(Gaps, ContiguousDeltasStayValid) {
+    Book b;
+    EXPECT_EQ(b.apply(delta(5, 98, 1)), Status::Gap) << "no snapshot yet";
+    b.apply(snap(10));
+    EXPECT_EQ(b.apply(delta(11, 98, 1)), Status::Ok);
+    EXPECT_EQ(b.apply(delta(12, 97, 1)), Status::Ok);
+    EXPECT_EQ(b.state(), State::Valid);
+}
+
+TEST(Gaps, MissingMessageMakesBookUnreliableUntilSnapshot) {
+    Book b;
+    b.apply(snap(10));
+    EXPECT_EQ(b.apply(delta(12, 98, 1)), Status::Gap);
+    EXPECT_EQ(b.state(), State::Unreliable);
+    EXPECT_EQ(b.apply(delta(13, 97, 1)), Status::Gap) << "deltas ignored while unreliable";
+    EXPECT_EQ(b.bid_levels(), 2u);
+    b.apply(snap(20));
+    EXPECT_EQ(b.state(), State::Valid);
+    EXPECT_EQ(b.apply(delta(21, 96, 1)), Status::Ok);
+}
+
+TEST(Gaps, SwapIsDetectedAndDuplicateIgnored) {
+    Book b;
+    b.apply(snap(10));
+    EXPECT_EQ(b.apply(delta(11, 98, 1)), Status::Ok);
+    EXPECT_EQ(b.apply(delta(11, 98, 7)), Status::OutOfOrder) << "duplicate";
+    EXPECT_EQ(b.state(), State::Valid);
+    EXPECT_EQ(b.apply(delta(13, 97, 1)), Status::Gap) << "12 and 13 swapped: 13 arrives first";
+    EXPECT_EQ(b.apply(delta(12, 96, 1)), Status::OutOfOrder);
+    EXPECT_EQ(b.state(), State::Unreliable);
+}
+
+TEST(Checkpoint, RestoreVerifiesChecksumAndResumes) {
+    Book b;
+    b.apply(snap(10));
+    b.apply(delta(11, 98, 1));
+    Snapshot good = b.snapshot();
+    b.apply(delta(13, 97, 1));
+    EXPECT_THROW(b.snapshot(), std::logic_error) << "never checkpoint an unreliable book";
+    Snapshot bad = good;
+    bad.bids[0].size += 1;
+    EXPECT_THROW(b.restore(bad), std::invalid_argument);
+    EXPECT_EQ(b.state(), State::Unreliable);
+    b.restore(good);
+    EXPECT_EQ(b.state(), State::Valid);
+    EXPECT_EQ(b.checksum(), good.checksum);
+    EXPECT_EQ(b.apply(delta(12, 97, 1)), Status::Ok) << "resumes right after the checkpoint";
+}

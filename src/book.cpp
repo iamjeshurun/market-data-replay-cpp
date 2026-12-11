@@ -1,5 +1,6 @@
 #include "book.hpp"
 
+#include <algorithm>
 #include <charconv>
 #include <stdexcept>
 
@@ -73,15 +74,59 @@ Msg parse_line(std::string_view line, int64_t capture_index) {
     return m;
 }
 
+void Book::set_levels(const Msg& m) {
+    for (const auto& l : m.bids) { if (l.size == 0) bids_.erase(l.price); else bids_[l.price] = l.size; }
+    for (const auto& l : m.asks) { if (l.size == 0) asks_.erase(l.price); else asks_[l.price] = l.size; }
+}
+
 Status Book::apply(const Msg& m) {
     if (m.type == Msg::Type::Snapshot) {
         bids_.clear();
         asks_.clear();
         seeded_ = true;
+        state_ = State::Valid;
+        set_levels(m);
+        last_update_ = m.update_id;
+        last_seq_ = m.cross_seq;
+        return Status::Ok;
     }
-    for (const auto& l : m.bids) { if (l.size == 0) bids_.erase(l.price); else bids_[l.price] = l.size; }
-    for (const auto& l : m.asks) { if (l.size == 0) asks_.erase(l.price); else asks_[l.price] = l.size; }
+    if (naive_) {
+        set_levels(m);
+        last_update_ = std::max(last_update_, m.update_id);
+        return Status::Ok;
+    }
+    if (!seeded_) { state_ = State::Unreliable; return Status::Gap; }
+    if (m.update_id <= last_update_) return Status::OutOfOrder;
+    if (state_ == State::Unreliable) { last_update_ = m.update_id; return Status::Gap; }
+    if (m.update_id != last_update_ + 1) { state_ = State::Unreliable; last_update_ = m.update_id; return Status::Gap; }
+    set_levels(m);
+    last_update_ = m.update_id;
+    last_seq_ = m.cross_seq;
     return Status::Ok;
+}
+
+Snapshot Book::snapshot() const {
+    if (state_ != State::Valid) throw std::logic_error("refusing to checkpoint an unreliable book");
+    Snapshot s;
+    for (const auto& [p, q] : bids_) s.bids.push_back({p, q});
+    for (const auto& [p, q] : asks_) s.asks.push_back({p, q});
+    s.update_id = last_update_;
+    s.cross_seq = last_seq_;
+    s.checksum = checksum();
+    return s;
+}
+
+void Book::restore(const Snapshot& s) {
+    Book candidate;
+    for (const auto& l : s.bids) candidate.bids_[l.price] = l.size;
+    for (const auto& l : s.asks) candidate.asks_[l.price] = l.size;
+    if (candidate.checksum() != s.checksum) throw std::invalid_argument("checkpoint checksum mismatch");
+    bids_ = std::move(candidate.bids_);
+    asks_ = std::move(candidate.asks_);
+    last_update_ = s.update_id;
+    last_seq_ = s.cross_seq;
+    seeded_ = true;
+    state_ = State::Valid;
 }
 
 uint64_t Book::checksum() const {

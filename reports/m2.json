@@ -1,0 +1,90 @@
+{
+  "checks": {
+    "clean_no_anomalies": true,
+    "duplicate_ignored": true,
+    "gap_recovers_to_clean_book": true,
+    "gap_unreliable_from_drop_until_snapshot": true,
+    "swap_recovers_to_clean_book": true,
+    "swap_unreliable_until_snapshot": true
+  },
+  "fixtures": {
+    "N": 3000,
+    "dropped": 1000,
+    "duplicated": 2000,
+    "gap_recovery_after": 1200,
+    "swap_recovery_after": 1800,
+    "swapped": [
+      1500,
+      1501
+    ]
+  },
+  "passed": true,
+  "runs": {
+    "clean": {
+      "ask_levels": 200,
+      "bid_levels": 200,
+      "final_checksum": "17109893783004767014",
+      "final_state": "valid",
+      "gaps": 0,
+      "messages": 3000,
+      "naive": false,
+      "out_of_order": 0,
+      "snapshots": 1,
+      "unreliable_intervals": [],
+      "unreliable_messages": 0,
+      "wall_seconds": 0.105747
+    },
+    "dup": {
+      "ask_levels": 200,
+      "bid_levels": 200,
+      "final_checksum": "17109893783004767014",
+      "final_state": "valid",
+      "gaps": 0,
+      "messages": 3001,
+      "naive": false,
+      "out_of_order": 1,
+      "snapshots": 1,
+      "unreliable_intervals": [],
+      "unreliable_messages": 0,
+      "wall_seconds": 0.0961358
+    },
+    "gap": {
+      "ask_levels": 200,
+      "bid_levels": 200,
+      "final_checksum": "17109893783004767014",
+      "final_state": "valid",
+      "gaps": 200,
+      "messages": 3000,
+      "naive": false,
+      "out_of_order": 0,
+      "snapshots": 2,
+      "unreliable_intervals": [
+        [
+          1000,
+          1199
+        ]
+      ],
+      "unreliable_messages": 200,
+      "wall_seconds": 0.109796
+    },
+    "swap": {
+      "ask_levels": 200,
+      "bid_levels": 200,
+      "final_checksum": "17109893783004767014",
+      "final_state": "valid",
+      "gaps": 300,
+      "messages": 3001,
+      "naive": false,
+      "out_of_order": 1,
+      "snapshots": 2,
+      "unreliable_intervals": [
+        [
+          1500,
+          1800
+        ]
+      ],
+      "unreliable_messages": 301,
+      "wall_seconds": 0.101888
+    }
+  }
+}

@@ -9,3 +9,18 @@
 `make m1` passed: the C++ and Python checksums were identical at **all 7,001 compared boundaries**. That is every one of the first 5,000 messages, plus every 100th message (and the last) of the first 200,000. The final book has 200 bid and 200 ask levels. The C++ wall time in reports/m1-cpp.json was measured under `nice` while another benchmark loaded the machine, so it is **not** a performance figure.
 
 Not yet: the full day (the prefix holds only the first of the day's 2 snapshots); gap and reordering detection and the `unreliable` state (M2); `snapshot()`/`restore()`; the flat-array book and benchmarks (M4, held until the machine is idle). The reference runs on Python 3.13; the spec targets 3.12.
+
+## M2 · gaps and reordering: done (December 11, 2026)
+
+- **Rule:** a delta must carry update_id = previous + 1. Every one of the 199,999 deltas in the pinned prefix does; the rule is measured on this archive, not assumed.
+  - A lower or equal id is OutOfOrder: stale or duplicate, ignored.
+  - A higher id is a Gap: the book becomes **Unreliable** and ignores deltas until a snapshot, or until `restore()` of a checkpoint whose checksum verifies.
+  - `snapshot()` refuses to checkpoint an unreliable book.
+- **Fixtures** (scripts/fixtures.py, deterministic) are built from the first 3,000 messages: one with message 1000 dropped, one with 1500 and 1501 swapped, and one with 2000 duplicated. The gap and swap files get a recovery snapshot built by an independent Python fold, standing in for the exchange's resend.
+
+`make m2` passed. GoogleTest: 7/7.
+- **Gap:** unreliable for exactly messages 1000–1199, valid again at the snapshot, final checksum equal to the clean replay.
+- **Swap:** unreliable for 1500–1800, recovers, final checksum equal to clean.
+- **Duplicate:** 1 out-of-order message ignored, never unreliable, checksum equal to clean.
+
+CI (.github/workflows/ci.yml) builds and runs the unit tests on Linux. The archive-based checks run locally.
