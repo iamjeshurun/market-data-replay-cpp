@@ -1,5 +1,8 @@
 #include <gtest/gtest.h>
 
+#include <limits>
+#include <stdexcept>
+
 #include "book.hpp"
 
 using namespace replay;
@@ -8,8 +11,18 @@ TEST(ParseFixed, ExactDecimalScaling) {
     EXPECT_EQ(parse_fixed("114013.70"), 11401370000000LL);
     EXPECT_EQ(parse_fixed("0.001"), 100000LL);
     EXPECT_EQ(parse_fixed("6"), 600000000LL);
+    EXPECT_EQ(parse_fixed("-12.34"), -1234000000LL);
+    EXPECT_EQ(parse_fixed("92233720368.54775807"), std::numeric_limits<int64_t>::max());
+    EXPECT_EQ(parse_fixed("-92233720368.54775808"), std::numeric_limits<int64_t>::min());
+    EXPECT_THROW(parse_fixed(""), std::invalid_argument);
+    EXPECT_THROW(parse_fixed("-"), std::invalid_argument);
+    EXPECT_THROW(parse_fixed(".5"), std::invalid_argument);
+    EXPECT_THROW(parse_fixed("1."), std::invalid_argument);
     EXPECT_THROW(parse_fixed("1.123456789"), std::invalid_argument);
     EXPECT_THROW(parse_fixed("1e5"), std::invalid_argument);
+    EXPECT_THROW(parse_fixed("92233720368.54775808"), std::overflow_error);
+    EXPECT_THROW(parse_fixed("-92233720368.54775809"), std::overflow_error);
+    EXPECT_THROW(parse_fixed("999999999999999999999"), std::overflow_error);
 }
 
 TEST(ParseLine, ReadsTypeIdsAndLevels) {
@@ -22,6 +35,34 @@ TEST(ParseLine, ReadsTypeIdsAndLevels) {
     ASSERT_EQ(m.bids.size(), 2u);
     EXPECT_EQ(m.bids[1].size, 0);
     EXPECT_EQ(m.asks[0].price, parse_fixed("100.2"));
+}
+
+TEST(ParseLine, HandlesWhitespaceEscapesAndDecoyKeys) {
+    const std::string line = R"({
+      "topic" : "escaped\"quote\\and\"data\":{\"u\":999}",
+      "meta" : { "u": 999, "seq": 999, "b": [["1.0","1.0"]], "data": {"u": 1} },
+      "ts" : 1759276800999 ,
+      "data" : {
+        "nested" : { "u": 777, "b": [["2.0","3.0"]] },
+        "seq" : 42,
+        "a" : [ [ "101.5" , "2.25" ] ],
+        "u" : 1001,
+        "b" : [ [ "101.0" , "4.0" ] ]
+      } ,
+      "type" : "snapshot"
+    })";
+    auto m = parse_line(line, 3);
+    EXPECT_EQ(m.type, Msg::Type::Snapshot);
+    EXPECT_EQ(m.exchange_ts, 1759276800999LL);
+    EXPECT_EQ(m.update_id, 1001);
+    EXPECT_EQ(m.cross_seq, 42);
+    ASSERT_EQ(m.bids.size(), 1u);
+    ASSERT_EQ(m.asks.size(), 1u);
+    EXPECT_EQ(m.bids[0].price, parse_fixed("101.0"));
+    EXPECT_EQ(m.asks[0].size, parse_fixed("2.25"));
+
+    EXPECT_THROW(parse_line(R"({"type":"delta","ts":1,"data":{"b":[],"a":[],"u":1}})", 0), std::invalid_argument);
+    EXPECT_THROW(parse_line(R"({"type":"delta","ts":1,"meta":{"u":1,"seq":1,"b":[],"a":[]}})", 0), std::invalid_argument);
 }
 
 TEST(Book, SnapshotResetsAndDeltasSetOrRemove) {
@@ -144,4 +185,25 @@ TEST(ArrayBook, CheckpointRoundTripMatchesMap) {
     ArrayBook r;
     r.restore(cm);
     EXPECT_EQ(r.checksum(), m.checksum());
+}
+
+TEST(ArrayBook, ClearRebasesForDistantSnapshotAndMatchesMap) {
+    Book m; ArrayBook a;
+    auto s1 = msnap(1, {{100'000 * T, 5}}, {{100'010 * T, 2}});
+    EXPECT_EQ(m.apply(s1), Status::Ok);
+    EXPECT_EQ(a.apply(s1), Status::Ok);
+    EXPECT_EQ(m.checksum(), a.checksum());
+
+    // Shift > $30,000 away (350,000 ticks > 262,144 kSlots window) via a post-clear snapshot.
+    auto s2 = msnap(10, {{450'000 * T, 8}, {449'999 * T, 3}}, {{450'005 * T, 4}});
+    EXPECT_EQ(m.apply(s2), Status::Ok);
+    EXPECT_EQ(a.apply(s2), Status::Ok);
+    EXPECT_EQ(m.best_bid().price, a.best_bid().price);
+    EXPECT_EQ(m.best_ask().price, a.best_ask().price);
+    EXPECT_EQ(m.checksum(), a.checksum());
+
+    auto d = mdelta(11, {{449'999 * T, 0}, {450'001 * T, 9}}, {{450'005 * T, 7}});
+    EXPECT_EQ(m.apply(d), a.apply(d));
+    EXPECT_EQ(m.best_bid().price, a.best_bid().price);
+    EXPECT_EQ(m.checksum(), a.checksum());
 }

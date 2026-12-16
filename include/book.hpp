@@ -86,7 +86,7 @@ public:
             if (best_ < 0 || (Descending ? i > best_ : i < best_)) best_ = i;
         }
     }
-    void clear() { std::fill(q_.begin(), q_.end(), 0); count_ = 0; best_ = -1; }
+    void clear() { std::fill(q_.begin(), q_.end(), 0); base_ = 0; count_ = 0; best_ = -1; based_ = false; }
     size_t size() const { return static_cast<size_t>(count_); }
     Level best() const { return best_ < 0 ? Level{0, 0} : Level{(best_ + base_) * kTick, q_[static_cast<size_t>(best_)]}; }
     template <class F> void for_each(F&& f) const {
